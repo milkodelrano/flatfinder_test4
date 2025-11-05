@@ -1,0 +1,185 @@
+<!DOCTYPE html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
+    <meta name="color-scheme" content="dark light" />
+    <title>FlatFinder</title>
+    <link rel="preconnect" href="https://fonts.googleapis.com" />
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+    <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&display=swap" rel="stylesheet" />
+    <link rel="stylesheet" href="styles.css?v=20" />
+  </head>
+  <body>
+    <div id="app">
+      <header class="top-header">
+        <div class="top-header-content">
+          <div class="brand">
+            <span class="title" data-i18n="appTitle">FlatFinder</span>
+          </div>
+          <button id="lang-toggle" class="lang-toggle" aria-label="Language" disabled>EN</button>
+        </div>
+      </header>
+
+      <section id="chat-panel" class="chat-panel open standalone" role="dialog" aria-modal="true" aria-hidden="false">
+        <header class="chat-header" style="display:none"></header>
+        <div id="chat-messages" class="chat-messages empty" aria-live="polite">
+          <h1 class="hero">Find your place to live</h1>
+        </div>
+        <form id="chat-form" class="chat-input" autocomplete="off">
+          <div class="chat-hint">Example: Warsaw, 2000-2500 PLN, rent</div>
+          <input id="chat-text" type="text" placeholder="Ask something..." aria-label="Message" />
+        </form>
+      </section>
+    </div>
+
+    <!-- Roma AI Chat Widget -->
+    <div id="roma-chat-widget" class="roma-widget">
+      <div id="roma-chat-toggle" class="roma-toggle" aria-label="Open AI chat">
+        <svg viewBox="0 0 24 24" fill="none" xmlns="http://www.w3.org/2000/svg">
+          <path d="M21 15a2 2 0 0 1-2 2H7l-4 4V5a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2z" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round"/>
+          <path d="M8 10h.01M12 10h.01M16 10h.01" stroke="currentColor" stroke-linecap="round"/>
+        </svg>
+      </div>
+      <div id="roma-chat-window" class="roma-window hidden">
+        <div class="roma-header">
+          <div class="roma-title">AI Assistant</div>
+          <button id="roma-chat-close" class="roma-close" aria-label="Close chat">×</button>
+        </div>
+        <div id="roma-messages" class="roma-messages"></div>
+        <div class="roma-input-container">
+          <input id="roma-input" type="text" placeholder="Ask anything..." />
+          <button id="roma-send" class="roma-send-btn" aria-label="Send">
+            <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round">
+              <line x1="22" y1="2" x2="11" y2="13"></line>
+              <polygon points="22 2 15 22 11 13 2 9 22 2"></polygon>
+            </svg>
+          </button>
+        </div>
+      </div>
+    </div>
+
+    <script>
+      // Auto-detect and use hosted backend, fallback to localhost
+      (function() {
+        // Priority order:
+        // 1. URL parameter: ?api=https://your-app.onrender.com
+        // 2. Stored in localStorage (user preference)
+        // 3. Try hosted backend from config (if exists)
+        // 4. Fallback to localhost
+        
+        const urlParams = new URLSearchParams(window.location.search);
+        let apiUrl = urlParams.get('api');
+        
+        // If no URL parameter, check localStorage
+        if (!apiUrl) {
+          apiUrl = localStorage.getItem('flatfinder_api_url');
+        }
+        
+        // If still no URL, try to use hosted backend from config
+        // You can set this by creating a config.js file or setting it here:
+        // For example, if you deployed to Render: https://your-app.onrender.com
+        const HOSTED_BACKEND_URL = null; // Set this to your hosted backend URL, e.g., 'https://flatfinder-api.onrender.com'
+        
+        // Auto-detect Vercel domain (if deployed on Vercel, use same domain for API)
+        if (!apiUrl && !HOSTED_BACKEND_URL) {
+          const hostname = window.location.hostname;
+          // Check if we're on Vercel (vercel.app, *.vercel.app, or custom domain)
+          if (hostname.includes('vercel.app') || hostname.includes('vercel.com') || 
+              (window.location.protocol === 'https:' && hostname !== 'localhost')) {
+            // Use current domain for API (serverless functions work on same domain)
+            apiUrl = window.location.origin;
+          }
+        }
+        
+        if (!apiUrl && HOSTED_BACKEND_URL) {
+          apiUrl = HOSTED_BACKEND_URL;
+        }
+        
+        // Fallback to localhost
+        if (!apiUrl) {
+          apiUrl = 'http://localhost:3001';
+        }
+        
+        // Save to localStorage for next time (if from URL param, config, or Vercel auto-detection)
+        if (apiUrl && (urlParams.get('api') || HOSTED_BACKEND_URL || 
+            (window.location.hostname.includes('vercel.app') || window.location.hostname.includes('vercel.com')))) {
+          localStorage.setItem('flatfinder_api_url', apiUrl);
+        }
+        
+        window.__API_BASE__ = apiUrl;
+        window.__STANDALONE_MODE__ = false; // Always false - backend required
+        
+        // Auto-detect best backend: try hosted first, then localhost
+        async function detectBackend() {
+          const candidates = [];
+          
+          // Add hosted backend if configured
+          if (HOSTED_BACKEND_URL) {
+            candidates.push(HOSTED_BACKEND_URL);
+          }
+          
+          // Add current domain if on Vercel (serverless functions work on same domain)
+          const hostname = window.location.hostname;
+          if (hostname.includes('vercel.app') || hostname.includes('vercel.com') || 
+              (window.location.protocol === 'https:' && hostname !== 'localhost')) {
+            candidates.push(window.location.origin);
+          }
+          
+          // Add localhost as fallback
+          candidates.push('http://localhost:3001');
+          
+          // Try each candidate
+          for (const candidate of candidates) {
+            try {
+              const controller = new AbortController();
+              const timeout = setTimeout(() => controller.abort(), 2000);
+              const res = await fetch(candidate + '/api/health', { 
+                method: 'GET', 
+                signal: controller.signal 
+              });
+              clearTimeout(timeout);
+              if (res.ok) {
+                window.__API_BASE__ = candidate;
+                console.log('[App] Using backend:', candidate);
+                return candidate;
+              }
+            } catch {
+              // Try next candidate
+            }
+          }
+          
+          // Return the first candidate as default (will show error if not available)
+          return candidates[0] || 'http://localhost:3001';
+        }
+        
+        // Try to detect best backend on load (non-blocking)
+        detectBackend().then(url => {
+          window.__API_BASE__ = url;
+        }).catch(() => {
+          // Keep current apiUrl
+        });
+        
+        // Proxy fetch requests to backend
+        const origFetch = window.fetch.bind(window);
+        window.fetch = (input, init) => {
+          if (typeof input === 'string' && input.startsWith('/api/')) {
+            if (!window.__API_BASE__) {
+              return Promise.reject(new Error('Backend not configured'));
+            }
+            try {
+              return origFetch((window.__API_BASE__ || '') + input, init);
+            } catch (err) {
+              return Promise.reject(new Error('Failed to connect to backend'));
+            }
+          }
+          return origFetch(input, init);
+        };
+      })();
+    </script>
+    <script src="app.js" defer></script>
+    <script src="roma-chat.js" defer></script>
+  </body>
+  </html>
+
+

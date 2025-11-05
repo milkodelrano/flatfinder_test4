@@ -1,0 +1,12 @@
+{
+  "name": "flatfinder",
+  "version": "1.0.0",
+  "type": "module",
+  "dependencies": {
+    "@vercel/kv": "^0.2.1",
+    "@vercel/node": "^3.0.7",
+    "cheerio": "^1.0.0",
+    "cors": "^2.8.5"
+  }
+}
+
